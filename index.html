@@ -1,0 +1,226 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101d35">
+<title>TANAVO COLIS</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#17243b;font-family:Arial,sans-serif}
+header{background:#101d35;color:white;padding:22px 18px}
+header h1{margin:0;font-size:23px;letter-spacing:1px}
+header p{margin:7px 0 0;color:#bdc9dc;font-size:13px}
+main{max-width:850px;margin:auto;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat,.panel{background:white;border-radius:13px;padding:16px;box-shadow:0 2px 9px #14233a0c}
+.stat small{color:#718096}
+.stat strong{display:block;font-size:25px;margin-top:8px}
+h2{font-size:18px;margin:22px 0 12px}
+button{border:0;border-radius:9px;padding:12px 15px;background:#173c70;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#e8edf5;color:#173c70}
+button.danger{background:#fee8e8;color:#a32222}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #dce2ec;border-radius:9px;background:white;font-size:15px}
+label{font-size:13px;font-weight:bold;color:#475569}
+.card{background:white;border-radius:12px;padding:15px;margin:10px 0;box-shadow:0 2px 8px #14233a0c}
+.card h3{margin:0 0 7px}
+.muted{font-size:13px;color:#718096}
+.status{display:inline-block;padding:6px 9px;border-radius:20px;font-size:12px;font-weight:bold;margin:8px 0}
+.red{background:#fee2e2;color:#b91c1c}
+.yellow{background:#fef3c7;color:#92400e}
+.green{background:#dcfce7;color:#166534}
+.blue{background:#dbeafe;color:#1d4ed8}
+.hidden{display:none}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+a{color:#2563eb;overflow-wrap:anywhere}
+footer{text-align:center;color:#8792a5;padding:25px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>✈ TANAVO COLIS</h1>
+<p>Gestion professionnelle de vos colis</p>
+</header>
+
+<main>
+<div class="stats">
+<div class="stat"><small>Clients</small><strong id="totalClients">0</strong></div>
+<div class="stat"><small>Total colis</small><strong id="totalParcels">0</strong></div>
+<div class="stat"><small>En transit</small><strong id="inTransit">0</strong></div>
+<div class="stat"><small>Livrés</small><strong id="delivered">0</strong></div>
+</div>
+
+<div class="actions">
+<button onclick="show('clientForm')">+ Nouveau client</button>
+<button class="secondary" onclick="show('parcelForm')">+ Nouveau colis</button>
+</div>
+
+<section id="clientForm" class="panel hidden">
+<h2>Ajouter un client</h2>
+<label>Nom complet</label>
+<input id="clientName" placeholder="Nom du client">
+<label>Numéro de téléphone</label>
+<input id="clientPhone" placeholder="034 XX XXX XX">
+<div class="actions">
+<button onclick="addClient()">Enregistrer</button>
+<button class="secondary" onclick="hide('clientForm')">Annuler</button>
+</div>
+</section>
+
+<section id="parcelForm" class="panel hidden">
+<h2>Enregistrer un colis</h2>
+<label>Client</label>
+<select id="parcelClient"></select>
+<label>Numéro de tracking</label>
+<input id="tracking" placeholder="Numéro de suivi">
+<label>Description de l'article</label>
+<input id="description" placeholder="Ex : Vêtement, chaussures...">
+<label>Lien de l'article</label>
+<input id="productLink" placeholder="https://...">
+<label>Date de commande</label>
+<input id="orderDate" type="date">
+<label>Type de transport</label>
+<select id="shipping">
+<option value="normal">Normal</option>
+<option value="express">Express</option>
+</select>
+<label>Statut</label>
+<select id="parcelStatus">
+<option value="arrive_chine">🔴 Arrivé en Chine</option>
+<option value="transit_chine">🟡 En transit en Chine</option>
+<option value="arrive_madagascar">🟢 Arrivé à Madagascar (IPA)</option>
+<option value="livre_client">🔵 Livré au client</option>
+</select>
+<div class="actions">
+<button onclick="addParcel()">Enregistrer le colis</button>
+<button class="secondary" onclick="hide('parcelForm')">Annuler</button>
+</div>
+</section>
+
+<h2>Recherche</h2>
+<input id="search" placeholder="Nom, téléphone ou tracking..." oninput="render()">
+
+<h2>Liste des colis</h2>
+<div id="parcelList"></div>
+
+<footer>TANAVO COLIS • Gestion des importations de Chine</footer>
+</main>
+
+<script>
+const KEY="tanavo_colis_v1";
+let data=JSON.parse(localStorage.getItem(KEY)||'{"clients":[],"parcels":[]}');
+
+const statuses={
+arrive_chine:["🔴 Arrivé en Chine","red"],
+transit_chine:["🟡 En transit en Chine","yellow"],
+arrive_madagascar:["🟢 Arrivé à Madagascar (IPA)","green"],
+livre_client:["🔵 Livré au client","blue"]
+};
+
+function save(){
+localStorage.setItem(KEY,JSON.stringify(data));
+render();
+}
+
+function show(id){
+if(id==="parcelForm"){
+if(!data.clients.length){
+alert("Ajoute d'abord un client.");
+show("clientForm");
+return;
+}
+document.getElementById("parcelClient").innerHTML=
+data.clients.map(c=>`<option value="${c.id}">${escapeHTML(c.name)}</option>`).join("");
+}
+document.getElementById(id).classList.remove("hidden");
+}
+function hide(id){document.getElementById(id).classList.add("hidden");}
+
+function escapeHTML(s){
+return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function addClient(){
+let name=document.getElementById("clientName").value.trim();
+let phone=document.getElementById("clientPhone").value.trim();
+if(!name||!phone){alert("Remplis le nom et le téléphone.");return;}
+data.clients.push({id:crypto.randomUUID(),name,phone});
+document.getElementById("clientName").value="";
+document.getElementById("clientPhone").value="";
+hide("clientForm");save();
+}
+
+function addParcel(){
+let clientId=document.getElementById("parcelClient").value;
+let tracking=document.getElementById("tracking").value.trim();
+if(!tracking){alert("Ajoute le numéro de tracking.");return;}
+if(data.parcels.some(p=>p.tracking.toLowerCase()===tracking.toLowerCase())){
+alert("Ce tracking existe déjà.");return;
+}
+data.parcels.push({
+id:crypto.randomUUID(),clientId,tracking,
+description:document.getElementById("description").value.trim(),
+link:document.getElementById("productLink").value.trim(),
+date:document.getElementById("orderDate").value,
+shipping:document.getElementById("shipping").value,
+status:document.getElementById("parcelStatus").value
+});
+["tracking","description","productLink","orderDate"].forEach(id=>document.getElementById(id).value="");
+hide("parcelForm");save();
+}
+
+function changeStatus(id,value){
+let p=data.parcels.find(x=>x.id===id);
+if(p){p.status=value;save();}
+}
+
+function removeParcel(id){
+if(confirm("Supprimer définitivement ce colis ?")){
+data.parcels=data.parcels.filter(p=>p.id!==id);save();
+}
+}
+
+function shareWhatsApp(p){
+let c=data.clients.find(x=>x.id===p.clientId);
+let message=`TANAVO COLIS\nClient : ${c?.name||""}\nTracking : ${p.tracking}\nArticle : ${p.description||"Non précisé"}\nStatut : ${statuses[p.status][0]}`;
+if(p.link)message+="\nArticle : "+p.link;
+window.open("https://wa.me/?text="+encodeURIComponent(message),"_blank");
+}
+
+function render(){
+let q=document.getElementById("search").value.toLowerCase();
+document.getElementById("totalClients").textContent=data.clients.length;
+document.getElementById("totalParcels").textContent=data.parcels.length;
+document.getElementById("inTransit").textContent=data.parcels.filter(p=>p.status==="transit_chine").length;
+document.getElementById("delivered").textContent=data.parcels.filter(p=>p.status==="livre_client").length;
+
+let list=data.parcels.filter(p=>{
+let c=data.clients.find(x=>x.id===p.clientId);
+return [p.tracking,p.description,c?.name,c?.phone].join(" ").toLowerCase().includes(q);
+});
+
+document.getElementById("parcelList").innerHTML=list.length?list.map(p=>{
+let c=data.clients.find(x=>x.id===p.clientId)||{name:"Client inconnu",phone:""};
+return `<div class="card">
+<div class="row"><h3>${escapeHTML(p.tracking)}</h3><button class="danger" onclick="removeParcel('${p.id}')">Supprimer</button></div>
+<strong>${escapeHTML(c.name)}</strong>
+<div class="muted">${escapeHTML(c.phone)}</div>
+<p>${escapeHTML(p.description)}</p>
+${p.link?`<a href="${escapeHTML(p.link)}" target="_blank" rel="noopener">Voir l'article</a>`:""}
+<div class="muted">Transport : ${p.shipping==="express"?"Express":"Normal"}</div>
+<div><span class="status ${statuses[p.status][1]}">${statuses[p.status][0]}</span></div>
+<label>Modifier le statut</label>
+<select onchange="changeStatus('${p.id}',this.value)">
+${Object.entries(statuses).map(([k,v])=>`<option value="${k}" ${p.status===k?"selected":""}>${v[0]}</option>`).join("")}
+</select>
+<button onclick="shareWhatsApp(data.parcels.find(x=>x.id==='${p.id}'))">Partager sur WhatsApp</button>
+</div>`;
+}).join(""):'<div class="card muted">Aucun colis trouvé.</div>';
+}
+render();
+</script>
+</body>
+  </html>
+  
